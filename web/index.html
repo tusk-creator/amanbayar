@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AmanBayar — Lihat dulu, kerja kemudian</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  h1 { font-size: 1.6rem; } h2 { font-size: 1.15rem; margin-top: 2rem; }
+  .card { border: 1px solid #ccc; border-radius: 10px; padding: 1rem; margin: 1rem 0; }
+  .locked { background: #eef7ee; } .released { background: #eef; }
+  label { display: block; margin: .4rem 0 .1rem; font-weight: 600; }
+  input, button { font-size: 1rem; padding: .45rem .6rem; }
+  input { width: 100%; box-sizing: border-box; }
+  button { cursor: pointer; margin: .3rem .3rem .3rem 0; }
+  #log { white-space: pre-wrap; background: #111; color: #cfc; padding: .8rem; border-radius: 8px; min-height: 4rem; }
+  .muted { color: #555; font-size: .9rem; }
+  .big { font-size: 1.4rem; font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>AmanBayar — escrow milestone tUSD8 di Aevum</h1>
+<p><strong>Lihat dulu, kerja kemudian.</strong> Klien mengunci dana per milestone di
+kontrak. Freelancer melihat saldo escrow <em>live dari chain</em> sebelum mulai kerja.
+Kalau klien hilang, milestone cair otomatis setelah deadline. Kalau sengketa,
+arbiter yang dipilih kedua pihak — setelah ia menerima peran secara eksplisit —
+memutuskan; arbiter tidak pernah bisa mengambil dana,
+kecuali fee opsional yang disepakati di awal. Setelah freelancer menerima escrow,
+klien tidak bisa lagi membatalkannya sepihak.</p>
+<p class="muted">Aevum testnet (chain 44005) · tUSD8
+<code>0x456569838f1d43009A91ebA4263147Afd7233483</code> (6 desimal) ·
+Kontrak demo (fork lokal Aevum, chain 440050):
+<code>0xf23B8c9debCdCEa2a40E81c3f6d786987069D40d</code> ·
+<a href="https://explorer-test.qday.info">Explorer testnet</a></p>
+
+<div class="card">
+  <h2>1. Hubungkan wallet</h2>
+  <button id="connect">Hubungkan MetaMask</button>
+  <button id="addnet">Tambah jaringan Aevum testnet (44005)</button>
+  <p id="account" class="muted">Belum terhubung.</p>
+</div>
+
+<div class="card">
+  <h2>2. Lihat escrow (tanpa wallet, hanya baca)</h2>
+  <label>Alamat kontrak AmanBayar</label>
+  <input id="contract" value="0xf23B8c9debCdCEa2a40E81c3f6d786987069D40d">
+  <label>ID escrow</label>
+  <input id="escrowId" value="0">
+  <button id="view">Lihat escrow</button>
+  <div id="escrowView"></div>
+</div>
+
+<div class="card">
+  <h2>3. Buat escrow baru (klien)</h2>
+  <label>Alamat freelancer</label>
+  <input id="freelancer" placeholder="0x...">
+  <label>Alamat arbiter (dipilih bersama)</label>
+  <input id="arbitrator" placeholder="0x...">
+  <label>Milestone 1 — jumlah (tUSD8, contoh: 100)</label>
+  <input id="amount1" value="100">
+  <label>Milestone 1 — deadline (hari dari sekarang)</label>
+  <input id="days1" value="1">
+  <label>Milestone 2 — jumlah (tUSD8, contoh: 50)</label>
+  <input id="amount2" value="50">
+  <label>Milestone 2 — deadline (hari dari sekarang)</label>
+  <input id="days2" value="7">
+  <label>Fee arbiter (opsional, basis poin: 0 = tanpa fee, maks 1000 = 10%)</label>
+  <input id="feeBps" value="0">
+  <p class="muted">Kamu harus approve tUSD8 ke kontrak dulu (tombol di bawah melakukannya
+  otomatis sebelum membuat escrow). Dana langsung terkunci di kontrak.
+  Milestone minimum <strong>1 tUSD8</strong> — kontrak menolak milestone yang
+  lebih kecil (anti-spam); milestone 1–9 tUSD8 tetap dibayar normal, hanya
+  kwitansinya yang tidak tercatat (ambang kwitansi 10 tUSD8, bagian 6).</p>
+  <button id="create">Approve + buat escrow</button>
+</div>
+
+<div class="card">
+  <h2>4. Aksi atas escrow</h2>
+  <p class="muted">Pakai ID escrow dari bagian 2. Rilis = klien (terima kerja).
+  Klaim = freelancer, hanya setelah deadline lewat (mode "klien hilang").
+  Sengketa = klien/freelancer; Putuskan = arbiter; Batalkan = klien, hanya
+  milestone yang masih terkunci yang dikembalikan. Terima = freelancer, setelah
+  melihat dana terkunci — setelah diterima, batal sepihak tidak bisa lagi,
+  batal butuh persetujuan freelancer (tombol "Setujui batal"). Terima arbitrase
+  = arbiter — sebelum arbiter menerima peran, sengketa tidak bisa dibuka dan
+  arbiter tidak bisa dibayar fee.</p>
+  <button id="accept">Terima escrow (freelancer)</button>
+  <button id="acceptArb">Terima arbitrase (arbiter)</button>
+  <button id="approveCancel">Setujui batal (freelancer)</button>
+  <button id="release">Rilis milestone 0 (klien)</button>
+  <button id="claim">Klaim milestone 1 setelah deadline (freelancer)</button>
+  <button id="dispute">Ajukan sengketa milestone 0</button>
+  <button id="resolveFree">Putuskan: bayar freelancer (arbiter)</button>
+  <button id="resolveClient">Putuskan: refund klien (arbiter)</button>
+  <button id="timeoutDispute">Klaim timeout sengketa milestone 0 (freelancer, arbiter diam 14 hari + deadline lewat)</button>
+  <button id="cancel">Batalkan escrow (klien, hanya milestone terkunci)</button>
+</div>
+
+<div class="card">
+  <h2>5. Aksi per milestone (dinamis, dari chain)</h2>
+  <p class="muted">Klik "Lihat escrow" di bagian 2 dulu — tombol di bawah ini
+  dibuat otomatis dari jumlah milestone on-chain (<code>milestoneCount</code>),
+  bukan hardcode 2 milestone. Tombol yang tidak berlaku untuk status
+  milestone itu tidak ditampilkan.</p>
+  <div id="dynActions"><p class="muted">Belum ada escrow yang dibaca.</p></div>
+</div>
+
+<div class="card">
+  <h2>6. Reputasi freelancer — Kwitansi Kerja (baca saja)</h2>
+  <p class="muted">Setiap milestone yang dibayar ke freelancer menulis Kwitansi Kerja
+  on-chain (event <code>WorkReceipt</code> + penghitung <code>workHistory</code>):
+  berapa milestone selesai, total dibayar, berapa yang tepat waktu, berapa yang
+  sempat disengketakan. Kwitansi hanya bisa ditulis kontrak itu sendiri, dan
+  hanya saat dana benar-benar pindah — jadi reputasi ini tidak bisa dikarang.
+  Putaran 5: hanya milestone &ge; <strong>10 tUSD8</strong> yang menulis
+  kwitansi (ambang anti-pumping); panel juga menampilkan rata-rata nilai per
+  milestone supaya reputasi dibaca berbobot nilai, bukan hitung mentah.
+  Cek dulu sebelum mengunci dana di escrow baru. Daftar kwitansi satu per satu
+  ada di bagian 8 (Profil Freelancer).</p>
+  <label>Alamat freelancer</label>
+  <input id="repFreelancer" placeholder="0x...">
+  <button id="checkRep">Cek reputasi freelancer</button>
+  <div id="repView"></div>
+</div>
+
+<div class="card">
+  <h2>7. Coba Bobol AmanBayar — korpus hostile (baca saja)</h2>
+  <p class="muted">Sepuluh serangan yang sudah dikenal, masing-masing HARUS gagal.
+  Hasil di bawah adalah hasil tes Foundry (<code>test/Hostile.t.sol</code>),
+  bisa di-re-run siapa pun dengan <code>forge test --match-contract HostileTest</code>
+  — bukan klaim di README tanpa bukti.</p>
+  <ol id="hostileList">
+    <li><strong>Cancel sepihak setelah freelancer menerima</strong> — ditolak kontrak ("cancel needs freelancer approval"), dana tetap terkunci.</li>
+    <li><strong>Front-run klaim dengan sengketa pasca-deadline</strong> — sengketa telat tidak memblokir klaim; freelancer tetap dibayar.</li>
+    <li><strong>Arbiter = klien</strong> — pembuatan escrow ditolak ("arbitrator is client").</li>
+    <li><strong>Rilis ganda milestone yang sama</strong> — rilis kedua ditolak ("not locked"); freelancer hanya dibayar sekali.</li>
+    <li><strong>Klaim sebelum deadline</strong> — ditolak ("deadline not passed").</li>
+    <li><strong>Token tanpa return bool (gaya USDT lama)</strong> — transfer tetap jalan lewat safe-transfer; dana pindah dengan benar.</li>
+    <li><strong>Token fee-on-transfer</strong> — pembuatan escrow ditolak ("fee-on-transfer token"); tidak ada dana yang terkunci.</li>
+    <li><strong>Arbiter menghilang</strong> — sengketa tanpa putusan tidak membuat dana stuck selamanya: setelah deadline + 14 hari, freelancer bisa klaim lewat timeout.</li>
+    <li><strong>Sengketa ke arbiter yang tidak pernah menerima peran</strong> — sengketa tidak bisa dibuka ("arbitrator not accepted") dan arbiter tidak bisa dibayar fee; jalan keluar: klien membatalkan escrow yang belum disentuh (refund penuh).</li>
+    <li><strong>Freelancer/arbiter = alamat kontrak itu sendiri</strong> — pembuatan escrow ditolak ("freelancer is contract" / "arbitrator is contract"); payout ke kontrak akan terkunci selamanya (tidak ada sweep).</li>
+  </ol>
+</div>
+
+<div class="card">
+  <h2>8. Profil Freelancer — Kwitansi Kerja (baca saja)</h2>
+  <p class="muted">Satu halaman profil yang <strong>hanya berisi Kwitansi Kerja</strong>
+  freelancer — daftar kwitansi satu per satu (escrow, milestone, jumlah, tanggal
+  selesai, klien, tepat waktu / sempat disengketakan) + ringkasan reputasi.
+  Daftar dibaca dari event <code>WorkReceipt</code> on-chain (difilter per
+  freelancer, diurutkan dari yang terlama), ringkasan dari
+  <code>workHistory</code> + <code>avgReceiptValue</code> — sama seperti bagian 6,
+  tapi di sini klien berikutnya bisa memeriksa tiap bukti, bukan cuma angka
+  total. Kwitansi hanya bisa ditulis kontrak itu sendiri saat dana benar-benar
+  pindah, dan hanya milestone &ge; 10 tUSD8 yang menulis kwitansi (ambang
+  anti-pumping, putaran 5). Peringatan "reputasi tipis": rata-rata nilai per
+  kwitansi di bawah <strong>20 tUSD8</strong> (2&times; ambang minimum) berarti
+  reputasi dibangun dari milestone kecil — periksa volume sebelum percaya.</p>
+  <label>Alamat freelancer</label>
+  <input id="profileFreelancer" placeholder="0x...">
+  <button id="checkProfile">Lihat profil freelancer</button>
+  <div id="profileView"></div>
+</div>
+
+<h2>Log</h2>
+<pre id="log">Siap. Buka console browser untuk detail error.</pre>
+
+<script src="vendor/ethers.min.js"></script>
+<script>if (typeof ethers === "undefined") { document.write('<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"><\/script>'); }</script>
+<script>
+const TUSD8 = "0x456569838f1d43009A91ebA4263147Afd7233483";
+const ABI = [
+  "function createEscrow(address freelancer,address arbitrator,address token,uint256[] amounts,uint256[] deadlines,uint256 arbitratorFeeBps) returns (uint256)",
+  "function freelancerAccept(uint256 escrowId)",
+  "function acceptArbitration(uint256 escrowId)",
+  "function approveCancel(uint256 escrowId)",
+  "function releaseMilestone(uint256 escrowId,uint256 index)",
+  "function claimExpired(uint256 escrowId,uint256 index)",
+  "function raiseDispute(uint256 escrowId,uint256 index)",
+  "function resolveDispute(uint256 escrowId,uint256 index,bool payFreelancer)",
+  "function claimDisputeTimeout(uint256 escrowId,uint256 index)",
+  "function cancelEscrow(uint256 escrowId)",
+  "function workHistory(address freelancer) view returns (uint256 completed,uint256 totalPaid,uint256 onTimeCount,uint256 disputeCount)",
+  "function avgReceiptValue(address freelancer) view returns (uint256)",
+  "function escrowBalance(uint256 escrowId) view returns (uint256)",
+  "function milestoneCount(uint256 escrowId) view returns (uint256)",
+  "function getMilestone(uint256 escrowId,uint256 index) view returns (uint256 amount,uint256 deadline,uint8 state)",
+  "function escrows(uint256) view returns (address client,address freelancer,address arbitrator,address token,uint256 totalLocked,bool cancelled,bool freelancerAccepted,bool arbitratorAccepted,bool cancelApproved,uint256 arbitratorFeeBps)",
+  "event WorkReceipt(uint256 indexed escrowId,uint256 indexed index,address indexed freelancer,address client,uint256 amount,bool onTime,bool disputed)"
+];
+const ERC20 = ["function approve(address spender,uint256 amount) returns (bool)",
+  "function balanceOf(address) view returns (uint256)", "function allowance(address,address) view returns (uint256)"];
+const AEVUM = { chainId: "0xabe5", chainName: "Aevum Testnet", rpcUrls: ["https://rpc-test.qday.info"],
+  nativeCurrency: { name: "tQDAY", symbol: "tQDAY", decimals: 18 },
+  blockExplorerUrls: ["https://explorer-test.qday.info"] };
+const STATES = ["Locked", "Released", "Refunded", "Disputed"];
+let provider, signer, account;
+const log = (m) => { document.getElementById("log").textContent += "\n" + m; };
+const $ = (id) => document.getElementById(id);
+const contractAddr = () => $("contract").value.trim();
+const escrowId = () => BigInt($("escrowId").value || "0");
+async function needSigner() {
+  if (!window.ethereum) throw new Error("MetaMask tidak ditemukan.");
+  provider = new ethers.BrowserProvider(window.ethereum);
+  signer = await provider.getSigner(); account = await signer.getAddress();
+  const net = await provider.getNetwork();
+  // 44005 = Aevum testnet, 440050 = fork lokal demo (anvil).
+  if (net.chainId !== 44005n && net.chainId !== 440050n)
+    log("PERINGATAN: wallet di chain " + net.chainId + ", bukan Aevum testnet (44005) atau fork demo (440050).");
+  $("account").textContent = "Terhubung: " + account;
+  return signer;
+}
+$("connect").onclick = async () => { try { await needSigner(); log("Terhubung: " + account); }
+  catch (e) { log("Gagal terhubung: " + e.message); } };
+$("addnet").onclick = async () => { try {
+  await window.ethereum.request({ method: "wallet_addEthereumChain", params: [AEVUM] });
+  log("Jaringan Aevum ditambahkan."); } catch (e) { log("Gagal tambah jaringan: " + e.message); } };
+$("view").onclick = async () => { try {
+  const rpc = new ethers.JsonRpcProvider("https://rpc-test.qday.info");
+  const c = new ethers.Contract(contractAddr(), ABI, rpc);
+  const id = escrowId();
+  const e = await c.escrows(id);
+  const bal = await c.escrowBalance(id);
+  const n = Number(await c.milestoneCount(id));
+  const tok = new ethers.Contract(TUSD8, ERC20, rpc);
+  const contractTok = await tok.balanceOf(contractAddr());
+  let html = `<p class="big">Terkunci di escrow #${id}: ${ethers.formatUnits(bal, 6)} tUSD8</p>
+    <p>Klien: <code>${e.client}</code><br>Freelancer: <code>${e.freelancer}</code><br>
+    Arbiter: <code>${e.arbitrator}</code><br>Fee arbiter: ${Number(e.arbitratorFeeBps) / 100}% (dari milestone yang disengketakan)<br>
+    Freelancer menerima: <strong>${e.freelancerAccepted ? "YA — batal sepihak tidak bisa lagi" : "BELUM — klien masih bisa batalkan sepihak"}</strong><br>
+    Arbiter menerima peran: <strong>${e.arbitratorAccepted ? "YA — sengketa bisa dibuka" : "BELUM — sengketa belum bisa dibuka"}</strong><br>
+    Status: <strong>${e.cancelled ? "DIBATALKAN (dana sudah kembali ke klien)" : "Aktif"}</strong><br>
+    Saldo tUSD8 kontrak: ${ethers.formatUnits(contractTok, 6)}</p>`;
+  for (let i = 0; i < n; i++) {
+    const m = await c.getMilestone(id, i);
+    const dl = new Date(Number(m.deadline) * 1000);
+    const past = Date.now() > Number(m.deadline) * 1000;
+    html += `<div class="card ${m.state === 0 ? "locked" : "released"}"><strong>Milestone ${i}</strong> —
+      ${ethers.formatUnits(m.amount, 6)} tUSD8 · ${STATES[m.state]} · deadline ${dl.toLocaleString()} ${past ? "(LEWAT — freelancer bisa klaim)" : ""}</div>`;
+  }
+  $("escrowView").innerHTML = html;
+  // Aksi dinamis per milestone — dibuat dari milestoneCount on-chain.
+  let dyn = "";
+  for (let i = 0; i < n; i++) {
+    const m = await c.getMilestone(id, i);
+    dyn += `<p><strong>Milestone ${i}</strong> (${STATES[m.state]}) `;
+    if (m.state === 0) {
+      dyn += `<button data-act="release" data-i="${i}">Rilis (klien)</button> ` +
+        `<button data-act="claim" data-i="${i}">Klaim setelah deadline (freelancer)</button> ` +
+        `<button data-act="dispute" data-i="${i}">Sengketa</button>`;
+    } else if (m.state === 3) {
+      dyn += `<button data-act="resolveFree" data-i="${i}">Putuskan: freelancer (arbiter)</button> ` +
+        `<button data-act="resolveClient" data-i="${i}">Putuskan: refund klien (arbiter)</button>`;
+    }
+    dyn += `</p>`;
+  }
+  $("dynActions").innerHTML = dyn || "<p class=\"muted\">Tidak ada milestone.</p>";
+  $("dynActions").querySelectorAll("button").forEach((b) => {
+    b.onclick = () => {
+      const i = Number(b.dataset.i);
+      const labels = { release: "Rilis milestone " + i, claim: "Klaim milestone " + i,
+        dispute: "Sengketa milestone " + i, resolveFree: "Putusan: freelancer #" + i,
+        resolveClient: "Putusan: refund klien #" + i };
+      const fns = { release: (c) => c.releaseMilestone(escrowId(), i),
+        claim: (c) => c.claimExpired(escrowId(), i),
+        dispute: (c) => c.raiseDispute(escrowId(), i),
+        resolveFree: (c) => c.resolveDispute(escrowId(), i, true),
+        resolveClient: (c) => c.resolveDispute(escrowId(), i, false) };
+      act(fns[b.dataset.act], labels[b.dataset.act], b);
+    };
+  });
+  log(`Escrow #${id} dibaca: terkunci ${ethers.formatUnits(bal, 6)} tUSD8, ${n} milestone.`);
+} catch (e) { log("Gagal membaca escrow: " + e.message); } };
+$("create").onclick = async () => { try {
+  const free = $("freelancer").value.trim(), arb = $("arbitrator").value.trim();
+  if (!ethers.isAddress(free)) throw new Error("Alamat freelancer tidak valid (harus 0x...).");
+  if (!ethers.isAddress(arb)) throw new Error("Alamat arbiter tidak valid (harus 0x...).");
+  if (free.toLowerCase() === arb.toLowerCase()) throw new Error("Arbiter harus pihak ketiga, bukan freelancer.");
+  const a1 = Number($("amount1").value), a2 = Number($("amount2").value);
+  const d1 = Number($("days1").value), d2 = Number($("days2").value);
+  const fee = Number($("feeBps").value);
+  if (!(a1 >= 1) || !(a2 >= 1)) throw new Error("Jumlah milestone minimal 1 tUSD8 (kontrak menolak yang lebih kecil).");
+  if (!Number.isInteger(d1) || !Number.isInteger(d2) || !(d1 >= 1) || !(d2 >= 1))
+    throw new Error("Deadline harus bilangan bulat, minimal 1 hari dari sekarang.");
+  if (!Number.isInteger(fee) || fee < 0 || fee > 1000)
+    throw new Error("Fee arbiter harus bilangan bulat 0–1000 basis poin.");
+  const s = await needSigner();
+  if (account.toLowerCase() === arb.toLowerCase()) throw new Error("Klien tidak boleh jadi arbiter sendiri.");
+  if (account.toLowerCase() === free.toLowerCase()) throw new Error("Klien tidak boleh jadi freelancer sendiri.");
+  const c = new ethers.Contract(contractAddr(), ABI, s);
+  const tok = new ethers.Contract(TUSD8, ERC20, s);
+  const amounts = [ethers.parseUnits($("amount1").value, 6), ethers.parseUnits($("amount2").value, 6)];
+  const now = Math.floor(Date.now() / 1000);
+  const deadlines = [now + d1 * 86400, now + d2 * 86400];
+  const total = amounts[0] + amounts[1];
+  const allow = await tok.allowance(account, contractAddr());
+  if (allow < total) { log("Approve " + ethers.formatUnits(total, 6) + " tUSD8..."); 
+    await (await tok.approve(contractAddr(), total)).wait(); }
+  log("Membuat escrow (total " + ethers.formatUnits(total, 6) + " tUSD8, fee arbiter " + (fee / 100) + "%)...");
+  const tx = await c.createEscrow($("freelancer").value.trim(), $("arbitrator").value.trim(), TUSD8, amounts, deadlines, fee);
+  const rc = await tx.wait();
+  log("Escrow dibuat. Tx: " + tx.hash + " (cek di explorer-test.qday.info)");
+} catch (e) { log("Gagal buat escrow: " + (e.reason || e.message)); } };
+async function act(fn, label, btn) {
+  // Status pending di tombol supaya pengguna tidak double-click dan memicu
+  // prompt MetaMask ganda.
+  const orig = btn ? btn.textContent : null;
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Menunggu transaksi…"; }
+  log(label + ": menunggu konfirmasi wallet…");
+  try {
+    const s = await needSigner();
+    const c = new ethers.Contract(contractAddr(), ABI, s);
+    const tx = await fn(c);
+    log(label + ": transaksi dikirim (" + tx.hash + "), menunggu konfirmasi…");
+    const rc = await tx.wait();
+    log(label + " berhasil. Tx: " + tx.hash); $("view").click();
+  } catch (e) { log(label + " gagal: " + (e.reason || e.message)); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = orig; } }
+}
+$("checkRep").onclick = async () => { try {
+  const free = $("repFreelancer").value.trim();
+  if (!ethers.isAddress(free)) throw new Error("Alamat freelancer tidak valid (harus 0x...).");
+  const rpc = new ethers.JsonRpcProvider("https://rpc-test.qday.info");
+  const c = new ethers.Contract(contractAddr(), ABI, rpc);
+  const h = await c.workHistory(free);
+  const avg = await c.avgReceiptValue(free);
+  const completed = Number(h.completed);
+  const onTimePct = completed === 0 ? "—" : Math.round(Number(h.onTimeCount) * 100 / completed) + "%";
+  const avgNum = Number(ethers.formatUnits(avg, 6));
+  const thinWarn = (completed > 0 && avgNum < 20)
+    ? `<br><span style="color:#b00">&#9888; Rata-rata nilai per milestone rendah (di bawah 2&times; ambang minimum 10 tUSD8) — reputasi ini dibangun dari milestone kecil; periksa volume sebelum percaya.</span>` : "";
+  $("repView").innerHTML = `<p class="big">Reputasi ${free.slice(0, 10)}…</p>
+    <p>Milestone selesai: <strong>${completed}</strong><br>
+    Total dibayar: <strong>${ethers.formatUnits(h.totalPaid, 6)} tUSD8</strong><br>
+    Rata-rata nilai per milestone: <strong>${ethers.formatUnits(avg, 6)} tUSD8</strong> (hanya milestone &ge; 10 tUSD8 yang menulis kwitansi)${thinWarn}<br>
+    Tepat waktu: <strong>${Number(h.onTimeCount)} dari ${completed} (${onTimePct})</strong><br>
+    Sempat disengketakan: <strong>${Number(h.disputeCount)}</strong><br>
+    <span class="muted">Dibaca dari Kwitansi Kerja on-chain — hanya ditulis kontrak saat dana benar-benar pindah. "Tepat waktu" = dana cair pada/sebelum deadline; klaim pasca-deadline tercatat tidak tepat waktu (keterlambatan klien, bukan freelancer).</span></p>`;
+  log(`Reputasi dibaca: ${completed} selesai, ${ethers.formatUnits(h.totalPaid, 6)} tUSD8, rata-rata ${ethers.formatUnits(avg, 6)} tUSD8, ${Number(h.disputeCount)} sengketa.`);
+} catch (e) { log("Gagal membaca reputasi: " + e.message); } };
+$("checkProfile").onclick = async () => { try {
+  const free = $("profileFreelancer").value.trim();
+  if (!ethers.isAddress(free)) throw new Error("Alamat freelancer tidak valid (harus 0x...).");
+  const rpc = new ethers.JsonRpcProvider("https://rpc-test.qday.info");
+  const c = new ethers.Contract(contractAddr(), ABI, rpc);
+  const h = await c.workHistory(free);
+  const avg = await c.avgReceiptValue(free);
+  const completed = Number(h.completed);
+  const avgNum = Number(ethers.formatUnits(avg, 6));
+  const onTimePct = completed === 0 ? "—" : Math.round(Number(h.onTimeCount) * 100 / completed) + "%";
+  const thinWarn = (completed > 0 && avgNum < 20)
+    ? `<p style="color:#b00">&#9888; Reputasi tipis — rata-rata nilai per kwitansi ${ethers.formatUnits(avg, 6)} tUSD8, di bawah 2&times; ambang minimum 10 tUSD8. Reputasi ini dibangun dari milestone kecil; periksa volume sebelum percaya.</p>` : "";
+  // Daftar kwitansi: event WorkReceipt difilter per freelancer (topic ke-3),
+  // diurutkan dari yang terlama. Tanggal selesai = timestamp blok event.
+  const events = await c.queryFilter(c.filters.WorkReceipt(null, null, free));
+  events.sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index);
+  const blockTimes = {};
+  let rows = "";
+  for (const ev of events) {
+    if (!(ev.blockNumber in blockTimes)) {
+      const blk = await rpc.getBlock(ev.blockNumber);
+      blockTimes[ev.blockNumber] = blk ? Number(blk.timestamp) * 1000 : null;
+    }
+    const when = blockTimes[ev.blockNumber]
+      ? new Date(blockTimes[ev.blockNumber]).toLocaleString() : "tanggal tidak diketahui";
+    rows += `<tr><td>#${ev.args.escrowId} / m${ev.args.index}</td>
+      <td>${ethers.formatUnits(ev.args.amount, 6)} tUSD8</td><td>${when}</td>
+      <td><code>${String(ev.args.client).slice(0, 10)}…</code></td>
+      <td>${ev.args.onTime ? "Tepat waktu" : "Telat (klaim pasca-deadline)"}${ev.args.disputed ? " · sempat disengketakan" : ""}</td></tr>`;
+  }
+  const list = events.length === 0
+    ? `<p class="muted">Belum ada Kwitansi Kerja untuk alamat ini — freelancer belum menyelesaikan milestone &ge; 10 tUSD8 di kontrak ini.</p>`
+    : `<table><thead><tr><th>Escrow / milestone</th><th>Jumlah</th><th>Selesai</th><th>Klien</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
+  $("profileView").innerHTML = `<p class="big">Profil ${free.slice(0, 10)}…</p>
+    <p>Kwitansi Kerja: <strong>${completed}</strong> · Total dibayar: <strong>${ethers.formatUnits(h.totalPaid, 6)} tUSD8</strong><br>
+    Rata-rata nilai per kwitansi: <strong>${ethers.formatUnits(avg, 6)} tUSD8</strong> · Tepat waktu: <strong>${Number(h.onTimeCount)} dari ${completed} (${onTimePct})</strong> · Sempat disengketakan: <strong>${Number(h.disputeCount)}</strong></p>
+    ${thinWarn}${list}
+    <p class="muted">Setiap baris adalah satu event WorkReceipt on-chain — bukti yang tidak bisa dikarang. "Telat" berarti dana cair setelah deadline lewat (keterlambatan klien, bukan freelancer).</p>`;
+  log(`Profil dibaca: ${completed} kwitansi, ${ethers.formatUnits(h.totalPaid, 6)} tUSD8, ${events.length} event WorkReceipt.`);
+} catch (e) { log("Gagal membaca profil: " + e.message); } };
+$("accept").onclick = (ev) => act((c) => c.freelancerAccept(escrowId()), "Terima escrow", ev.currentTarget);
+$("acceptArb").onclick = (ev) => act((c) => c.acceptArbitration(escrowId()), "Terima arbitrase", ev.currentTarget);
+$("approveCancel").onclick = (ev) => act((c) => c.approveCancel(escrowId()), "Setujui batal", ev.currentTarget);
+$("release").onclick = (ev) => act((c) => c.releaseMilestone(escrowId(), 0), "Rilis milestone 0", ev.currentTarget);
+$("claim").onclick = (ev) => act((c) => c.claimExpired(escrowId(), 1), "Klaim milestone 1", ev.currentTarget);
+$("dispute").onclick = (ev) => act((c) => c.raiseDispute(escrowId(), 0), "Sengketa milestone 0", ev.currentTarget);
+$("resolveFree").onclick = (ev) => act((c) => c.resolveDispute(escrowId(), 0, true), "Putusan: freelancer", ev.currentTarget);
+$("resolveClient").onclick = (ev) => act((c) => c.resolveDispute(escrowId(), 0, false), "Putusan: refund klien", ev.currentTarget);
+$("timeoutDispute").onclick = (ev) => act((c) => c.claimDisputeTimeout(escrowId(), 0), "Klaim timeout sengketa", ev.currentTarget);
+$("cancel").onclick = (ev) => act((c) => c.cancelEscrow(escrowId()), "Batalkan escrow", ev.currentTarget);
+</script>
+</body>
+</html>
