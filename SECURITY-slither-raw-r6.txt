@@ -1,0 +1,95 @@
+INFO:Detectors:
+Detector: reentrancy-balance
+Reentrancy in AmanBayar.createEscrow(address,address,address,uint256[],uint256[],uint256) (src/AmanBayar.sol#189-242):
+	External call allowing reentrancy:
+	- _safeTransferFrom(token,msg.sender,address(this),total) (src/AmanBayar.sol#238)
+		- (ok,data) = token.call(abi.encodeWithSelector(IERC20.transferFrom.selector,from,to,amount)) (src/AmanBayar.sol#174-175)
+	Balance read before the call:
+	- before = IERC20(token).balanceOf(address(this)) (src/AmanBayar.sol#237)
+	Possible stale balance used after the call in a condition:
+	- require(bool,string)(received >= total,AmanBayar: fee-on-transfer token) (src/AmanBayar.sol#240)
+		- stale variable `received`
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities
+INFO:Detectors:
+Detector: uninitialized-local
+AmanBayar.createEscrow(address,address,address,uint256[],uint256[],uint256).total (src/AmanBayar.sol#211) is a local variable never initialized
+AmanBayar.cancelEscrow(uint256).refund (src/AmanBayar.sol#425) is a local variable never initialized
+AmanBayar.cancelEscrow(uint256).hasDisputed (src/AmanBayar.sol#426) is a local variable never initialized
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#uninitialized-local-variables
+INFO:Detectors:
+Detector: reentrancy-benign
+Reentrancy in AmanBayar.claimDisputeTimeout(uint256,uint256) (src/AmanBayar.sol#342-361):
+	External calls:
+	- _safeTransfer(e.token,e.freelancer,m.amount) (src/AmanBayar.sol#358)
+		- (ok,data) = token.call(abi.encodeWithSelector(IERC20.transfer.selector,to,amount)) (src/AmanBayar.sol#169)
+	State variables written after the call(s):
+	- _recordReceipt(escrowId,index,m.amount) (src/AmanBayar.sol#359)
+		- s.completed += 1 (src/AmanBayar.sol#510)
+		- s.totalPaid += amount (src/AmanBayar.sol#511)
+		- s.onTimeCount += 1 (src/AmanBayar.sol#512)
+		- s.disputeCount += 1 (src/AmanBayar.sol#513)
+Reentrancy in AmanBayar.claimExpired(uint256,uint256) (src/AmanBayar.sol#313-326):
+	External calls:
+	- _safeTransfer(e.token,e.freelancer,m.amount) (src/AmanBayar.sol#323)
+		- (ok,data) = token.call(abi.encodeWithSelector(IERC20.transfer.selector,to,amount)) (src/AmanBayar.sol#169)
+	State variables written after the call(s):
+	- _recordReceipt(escrowId,index,m.amount) (src/AmanBayar.sol#324)
+		- s.completed += 1 (src/AmanBayar.sol#510)
+		- s.totalPaid += amount (src/AmanBayar.sol#511)
+		- s.onTimeCount += 1 (src/AmanBayar.sol#512)
+		- s.disputeCount += 1 (src/AmanBayar.sol#513)
+Reentrancy in AmanBayar.releaseMilestone(uint256,uint256) (src/AmanBayar.sol#293-303):
+	External calls:
+	- _safeTransfer(e.token,e.freelancer,m.amount) (src/AmanBayar.sol#300)
+		- (ok,data) = token.call(abi.encodeWithSelector(IERC20.transfer.selector,to,amount)) (src/AmanBayar.sol#169)
+	State variables written after the call(s):
+	- _recordReceipt(escrowId,index,m.amount) (src/AmanBayar.sol#301)
+		- s.completed += 1 (src/AmanBayar.sol#510)
+		- s.totalPaid += amount (src/AmanBayar.sol#511)
+		- s.onTimeCount += 1 (src/AmanBayar.sol#512)
+		- s.disputeCount += 1 (src/AmanBayar.sol#513)
+Reentrancy in AmanBayar.resolveDispute(uint256,uint256,bool) (src/AmanBayar.sol#385-407):
+	External calls:
+	- _safeTransfer(e.token,e.freelancer,payout) (src/AmanBayar.sol#396)
+		- (ok,data) = token.call(abi.encodeWithSelector(IERC20.transfer.selector,to,amount)) (src/AmanBayar.sol#169)
+	State variables written after the call(s):
+	- _recordReceipt(escrowId,index,payout) (src/AmanBayar.sol#397)
+		- s.completed += 1 (src/AmanBayar.sol#510)
+		- s.totalPaid += amount (src/AmanBayar.sol#511)
+		- s.onTimeCount += 1 (src/AmanBayar.sol#512)
+		- s.disputeCount += 1 (src/AmanBayar.sol#513)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#reentrancy-vulnerabilities-3
+INFO:Detectors:
+Detector: timestamp
+AmanBayar.createEscrow(address,address,address,uint256[],uint256[],uint256) (src/AmanBayar.sol#189-242) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(deadlines[i] > block.timestamp,AmanBayar: deadline in past) (src/AmanBayar.sol#215)
+AmanBayar.claimExpired(uint256,uint256) (src/AmanBayar.sol#313-326) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(block.timestamp > m.deadline,AmanBayar: deadline not passed) (src/AmanBayar.sol#320)
+AmanBayar.claimDisputeTimeout(uint256,uint256) (src/AmanBayar.sol#342-361) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(block.timestamp > m.deadline,AmanBayar: deadline not passed) (src/AmanBayar.sol#352)
+	- require(bool,string)(block.timestamp >= m.disputeRaisedAt + DISPUTE_TIMEOUT,AmanBayar: dispute timeout not reached) (src/AmanBayar.sol#353-355)
+AmanBayar.raiseDispute(uint256,uint256) (src/AmanBayar.sol#367-376) uses timestamp for comparisons
+	Dangerous comparisons:
+	- require(bool,string)(m.state == MilestoneState.Locked,AmanBayar: not locked) (src/AmanBayar.sol#372)
+AmanBayar._recordReceipt(uint256,uint256,uint256) (src/AmanBayar.sol#503-515) uses timestamp for comparisons
+	Dangerous comparisons:
+	- onTime = block.timestamp <= m.deadline (src/AmanBayar.sol#507)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#block-timestamp
+INFO:Detectors:
+Detector: low-level-calls
+Low level call in AmanBayar._safeTransfer(address,address,uint256) (src/AmanBayar.sol#168-171):
+	- (ok,data) = token.call(abi.encodeWithSelector(IERC20.transfer.selector,to,amount)) (src/AmanBayar.sol#169)
+Low level call in AmanBayar._safeTransferFrom(address,address,address,uint256) (src/AmanBayar.sol#173-177):
+	- (ok,data) = token.call(abi.encodeWithSelector(IERC20.transferFrom.selector,from,to,amount)) (src/AmanBayar.sol#174-175)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#low-level-calls
+INFO:Detectors:
+Detector: too-many-digits
+AmanBayar.slitherConstructorConstantVariables() (src/AmanBayar.sol#46-537) uses literals with too many digits:
+	- MIN_RECEIPT_AMOUNT = 10_000000 (src/AmanBayar.sol#129)
+AmanBayar.slitherConstructorConstantVariables() (src/AmanBayar.sol#46-537) uses literals with too many digits:
+	- MIN_MILESTONE_AMOUNT = 1_000000 (src/AmanBayar.sol#139)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#too-many-digits
+INFO:Slither:src/AmanBayar.sol analyzed (2 contracts with 102 detectors), 17 result(s) found
